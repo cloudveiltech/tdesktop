@@ -3792,6 +3792,14 @@ bool SessionController::openFakeItemStory(
 	if (maybeStory) {
 		using namespace Data;
 		const auto story = *maybeStory;
+		// CloudVeil start: no stories from blocked chats.
+		if (DialogHelper::checkAndShowDialogForbidden(
+				story->peer(),
+				session().user(),
+				this) == DialogHelper::CheckDialogResult::BLOCKED) {
+			return true;
+		}
+		// CloudVeil end
 		const auto context = stories
 			? *stories
 			: StoriesContext{ StoriesContextSingle() };
@@ -4158,6 +4166,14 @@ void SessionController::openPeerStory(
 	using namespace Data;
 
 	invalidate_weak_ptrs(&_storyOpenGuard);
+	// CloudVeil start: no stories from blocked chats.
+	if (DialogHelper::checkAndShowDialogForbidden(
+			peer,
+			session().user(),
+			this) == DialogHelper::CheckDialogResult::BLOCKED) {
+		return;
+	}
+	// CloudVeil end
 	auto &stories = session().data().stories();
 	const auto from = stories.lookup({ peer->id, storyId });
 	if (from) {

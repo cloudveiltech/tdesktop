@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_stories.h"
 
+// CloudVeil start
+#include "cloudveil/GlobalSecuritySettings.h"
+// CloudVeil end
+
 #include "base/unixtime.h"
 #include "apiwrap.h"
 #include "core/application.h"
@@ -512,7 +516,16 @@ void Stories::parseAndApply(
 		}
 		return false;
 	};
-	if (appendToStrip(result.peer, source)) {
+	// CloudVeil start: keep blocked chats out of the stories strip.
+	const auto cvmAllowed = GlobalSecuritySettings::getSettings()
+		.isDialogAllowed(peer.get());
+	if (cvmAllowed) {
+		_cvmFiltered.remove(peerId);
+	} else {
+		_cvmFiltered.emplace(peerId);
+	}
+	// CloudVeil end
+	if (cvmAllowed && appendToStrip(result.peer, source)) {
 		if (source == ParseSource::MyStrip
 			&& !appendToStrip(result.peer, ParseSource::DirectRequest)) {
 			result.peer->asUser()->setStoriesCorrespondent(true);
@@ -529,6 +542,11 @@ void Stories::parseAndApply(
 	}
 	_sourceChanged.fire_copy(peerId);
 	updatePeerStoriesState(result.peer);
+	// CloudVeil start: no story ring on blocked chats.
+	if (!cvmAllowed) {
+		peer->setStoriesState(PeerData::StoriesState::None);
+	}
+	// CloudVeil end
 }
 
 Story *Stories::parseAndApply(
@@ -759,6 +777,52 @@ void Stories::loadMore(StorySourcesList list) {
 		_loadMoreRequestId[index] = 0;
 	}).send();
 }
+
+// CloudVeil start
+void Stories::cvmApplyPolicy() {
+	auto &settings = GlobalSecuritySettings::getSettings();
+	for (const auto list : {
+			StorySourcesList::NotHidden,
+			StorySourcesList::Hidden }) {
+		auto &sources = _sources[static_cast<int>(list)];
+		const auto from = ranges::remove_if(sources, [&](
+				const StoriesSourceInfo &info) {
+			const auto peer = _owner->peerLoaded(info.id);
+			if (peer && !settings.isDialogAllowed(peer)) {
+				_cvmFiltered.emplace(info.id);
+				peer->setStoriesState(PeerData::StoriesState::None);
+				return true;
+			}
+			return false;
+		});
+		if (from != end(sources)) {
+			sources.erase(from, end(sources));
+			notifySourcesChanged(list);
+		}
+	}
+
+	// Chats allowed again come back with a fresh load of the strip.
+	auto unblocked = false;
+	for (auto i = begin(_cvmFiltered); i != end(_cvmFiltered);) {
+		const auto peer = _owner->peerLoaded(*i);
+		if (peer && settings.isDialogAllowed(peer)) {
+			i = _cvmFiltered.erase(i);
+			unblocked = true;
+		} else {
+			++i;
+		}
+	}
+	if (unblocked) {
+		for (auto index = 0; index != kStorySourcesListCount; ++index) {
+			if (!_loadMoreRequestId[index]) {
+				_sourcesLoaded[index] = false;
+				_sourcesStates[index] = QString();
+			}
+		}
+		preloadListsMore();
+	}
+}
+// CloudVeil end
 
 void Stories::preloadListsMore() {
 	if (_loadMoreRequestId[static_cast<int>(StorySourcesList::NotHidden)]

@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer_values.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
+#include "data/data_stories.h"
 #include "data/data_changes.h"
 #include "data/data_folder.h"
 #include "data/data_channel.h"
@@ -631,6 +632,7 @@ void MainWidget::onSettingsUpdate() {
 	}
 	_history->onSettingsUpdate();
 	_controller->tabbedSelector()->refreshOnSettingsUpdate();
+	_controller->session().data().stories().cvmApplyPolicy();
 
 	if (isPrimary()) {
 		showOrganizationChangeRequired();

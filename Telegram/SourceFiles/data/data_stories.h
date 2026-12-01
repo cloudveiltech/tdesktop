@@ -172,6 +172,9 @@ public:
 		not_null<Data::Story*> dependency);
 
 	void loadMore(StorySourcesList list);
+	// CloudVeil: drop blocked chats from the stories strip and reload it
+	// when a chat is allowed again. Called when the rules change.
+	void cvmApplyPolicy();
 	void apply(const MTPDupdateStory &data);
 	void apply(const MTPDupdateReadStories &data);
 	void apply(const MTPStoriesStealthMode &stealthMode);
@@ -426,6 +429,7 @@ private:
 	std::vector<StoriesSourceInfo> _sources[kStorySourcesListCount];
 	rpl::event_stream<> _sourcesChanged[kStorySourcesListCount];
 	bool _sourcesLoaded[kStorySourcesListCount] = { false };
+	base::flat_set<PeerId> _cvmFiltered; // CloudVeil: blocked sources.
 	QString _sourcesStates[kStorySourcesListCount];
 	Folder *_folderForHidden = nullptr;
 

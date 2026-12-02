@@ -47,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <unistd.h>
 #include <dirent.h>
 #include <pwd.h>
+#include <utime.h> // CloudVeil: utime() for the icon theme.
 
 namespace {
 
@@ -523,14 +524,27 @@ void InstallLauncher() {
 	};
 
 	for (const auto &icon : monochromeIcons) {
+		// CloudVeil: replace icons left by an older version. QFile::copy
+		// doesn't overwrite, and the copies are read-only.
+		const auto target = symbolicIcons
+			+ ApplicationIconName()
+			+ (!icon.isEmpty() ? u"-"_q + icon : QString())
+			+ u"-symbolic.svg"_q;
+		QFile::remove(target);
 		QFile::copy(
 			u":/gui/icons/tray/monochrome%1.svg"_q.arg(
 				!icon.isEmpty() ? u"_"_q + icon : QString()),
-			symbolicIcons
-				+ ApplicationIconName()
-				+ (!icon.isEmpty() ? u"-"_q + icon : QString())
-				+ u"-symbolic.svg"_q);
+			target);
 	}
+
+	// CloudVeil: GTK (and so GNOME Shell) only reloads an icon theme when
+	// the theme folder's time changes, not when a file inside is replaced,
+	// so the dock kept showing the old icon after an update.
+	const auto touch = [](const QString &path) {
+		::utime(QFile::encodeName(path).constData(), nullptr);
+	};
+	touch(icons + u"hicolor"_q);
+	touch(icons);
 
 	QProcess::execute("update-desktop-database", {
 		applicationsPath
